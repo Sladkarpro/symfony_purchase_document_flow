@@ -532,6 +532,25 @@ class PurchaseRequest
     }
 
     /**
+     * Заявка ссылается на договор и не загрузила новый файл мимо справочника.
+     * Новый файл без записи в справочнике отменяет пропуск рецензий.
+     */
+    public function reusesCatalogContracts(): bool
+    {
+        if ($this->contractLinks->isEmpty()) {
+            return false;
+        }
+        foreach ($this->files as $file) {
+            $contract = $file->getContract();
+            if ($file->getType() === PurchaseFileType::CONTRACT && ($contract === null || $contract->isDraft())) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @return Collection<int, PurchaseRequestContract>
      */
     public function getContractLinks(): Collection

@@ -172,7 +172,13 @@ final class PurchaseApprovalWorkflow
             throw new PurchaseTransitionException(SpaApiError::PURCHASE_TASK_FILE_REQUIRED);
         }
 
-        if ($task->getContractReview() !== null && !$nothingToBuy && !$task->isContractReviewPassed()) {
+        // Договор из справочника уже утверждён: зам подписывает заявку без отметки.
+        if (
+            $task->getContractReview() !== null
+            && !$nothingToBuy
+            && !$request->reusesCatalogContracts()
+            && !$task->isContractReviewPassed()
+        ) {
             throw new PurchaseTransitionException(SpaApiError::PURCHASE_CONTRACT_REVIEW_REQUIRED);
         }
 
@@ -583,8 +589,13 @@ final class PurchaseApprovalWorkflow
 
             if (!$stage->getTasks()->isEmpty()) {
                 // Прикреплённый договор не рецензируется. Смешанный этап, где есть
-                // и обычная подпись, не трогаем: ей ещё кого ждать.
-                if ($this->contractsAreReused($request) && $this->stageOnlyReviewsContract($stage)) {
+                // и обычная подпись, не трогаем: ей ещё кого ждать. Зама тоже:
+                // он ответственный за заявку и подписывает её, а не только договор.
+                if (
+                    $request->reusesCatalogContracts()
+                    && $this->stageOnlyReviewsContract($stage)
+                    && $stage->getCandidateRoleCode() !== PurchaseRoleCode::PROFILE_DEPUTY
+                ) {
                     $stage->setStatus(PurchaseStageStatus::SKIPPED);
                     continue;
                 }
@@ -617,25 +628,6 @@ final class PurchaseApprovalWorkflow
 
             $stage->setStatus(PurchaseStageStatus::SKIPPED);
         }
-    }
-
-    /**
-     * Заявка ссылается на договор и не загрузила новый файл мимо справочника.
-     * Новый файл без записи в справочнике отменяет пропуск рецензий.
-     */
-    private function contractsAreReused(PurchaseRequest $request): bool
-    {
-        if ($request->getContractLinks()->isEmpty()) {
-            return false;
-        }
-        foreach ($request->getFiles() as $file) {
-            $contract = $file->getContract();
-            if ($file->getType() === PurchaseFileType::CONTRACT && ($contract === null || $contract->isDraft())) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private function stageOnlyReviewsContract(PurchaseApprovalStage $stage): bool

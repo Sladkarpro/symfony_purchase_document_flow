@@ -282,7 +282,10 @@ final class PurchaseApiPresenter
                 : null,
             'approverUser' => $this->presentUser($task->getAssigneeUserId()),
             'requiresFileType' => $task->getRequiresFileType()?->value,
-            'contractReview' => $task->getContractReview()?->value,
+            // Договор из справочника рецензировать нечего — фронт не требует отметку.
+            'contractReview' => $stage->getPurchaseRequest()?->reusesCatalogContracts()
+                ? null
+                : $task->getContractReview()?->value,
             'contractReviewPassed' => $task->isContractReviewPassed(),
             // По каким договорам отметка уже стоит: у каждого договора своя кнопка.
             'contractReviewedFileIds' => $task->getContractReviewedFileIds(),
