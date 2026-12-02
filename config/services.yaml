@@ -1,11 +1,8 @@
 # This file is the entry point to configure your own services.
 # Files in the packages/ subdirectory configure your dependencies.
 
-# Put parameters here that don't need to change on each machine where the app is deployed
-# https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
-    # OnlyOffice монолита: адрес для браузера и секрет подписи (пусто — подпись выключена)
-    onlyoffice_document_server_url: '%env(resolve:ONLYOFFICE_DOCUMENT_SERVER_URL)%'
+    # Тот же секрет, что ONLYOFFICE_JWT_SECRET у контейнера. Пусто — подписи нет.
     onlyoffice_jwt_secret: '%env(default::ONLYOFFICE_JWT_SECRET)%'
 
 services:

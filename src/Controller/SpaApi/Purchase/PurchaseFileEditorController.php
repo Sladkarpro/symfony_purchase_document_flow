@@ -45,8 +45,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
  *
  * Браузер ходит в /spa/api с JWT. Document Server скачивает файл и шлёт
  * callback без JWT пользователя, поэтому их адреса подписаны HMAC по ключу
- * документа. Подпись Document Server (ONLYOFFICE_JWT_SECRET) проверяется, если
- * задана.
+ * документа. Подпись Document Server проверяется, если задан ONLYOFFICE_JWT_SECRET.
  */
 final class PurchaseFileEditorController extends AbstractController
 {
@@ -70,8 +69,6 @@ final class PurchaseFileEditorController extends AbstractController
         private readonly CacheItemPoolInterface $cache,
         #[Autowire('%kernel.secret%')]
         private readonly string $appSecret,
-        #[Autowire('%onlyoffice_document_server_url%')]
-        private readonly string $onlyofficeDocumentServerUrl,
     ) {
     }
 
@@ -120,7 +117,6 @@ final class PurchaseFileEditorController extends AbstractController
             'contractReview' => $file->getType() === PurchaseFileType::CONTRACT
                 ? $task?->getContractReview()?->value
                 : null,
-            'documentServerUrl' => rtrim($this->onlyofficeDocumentServerUrl, '/'),
             'config' => $config,
         ]);
     }
@@ -244,7 +240,7 @@ final class PurchaseFileEditorController extends AbstractController
         if ($file === null || !$purchase instanceof PurchaseRequest || $this->coEditing->documentKey($file) !== $key) {
             return $this->json(['error' => 0]);
         }
-        $url = self::internalDownloadUrl((string) ($data['url'] ?? ''), $this->onlyofficeDocumentServerUrl);
+        $url = self::internalDownloadUrl((string) ($data['url'] ?? ''));
         if ($url === null) {
             return $this->json(['error' => 1]);
         }
@@ -282,31 +278,18 @@ final class PurchaseFileEditorController extends AbstractController
      *
      * Без проверки file_get_contents прочитал бы что угодно из тела запроса:
      * file://, php://filter или внутренний сервис. Файл отдаёт только кэш
-     * Document Server — по публичному адресу (как его видит браузер) или
-     * внутреннему http://onlyoffice.
+     * Document Server: путь /onlyoffice/cache/files/ (nginx портала) или
+     * внутренний хост onlyoffice.
      */
-    public static function internalDownloadUrl(string $url, string $documentServerUrl): ?string
+    public static function internalDownloadUrl(string $url): ?string
     {
         $parts = parse_url($url);
         if (!is_array($parts) || !in_array($parts['scheme'] ?? null, ['http', 'https'], true) || !isset($parts['host'])) {
             return null;
         }
         $path = $parts['path'] ?? '';
-
-        $prefix = null;
-        if ($parts['host'] === 'onlyoffice') {
-            $prefix = '';
-        } else {
-            $public = parse_url($documentServerUrl);
-            if (is_array($public)
-                && ($public['scheme'] ?? null) === $parts['scheme']
-                && strcasecmp($public['host'] ?? '', $parts['host']) === 0
-                && ($public['port'] ?? null) === ($parts['port'] ?? null)
-            ) {
-                $prefix = rtrim($public['path'] ?? '', '/');
-            }
-        }
-        if ($prefix === null || !str_starts_with($path, $prefix . '/cache/files/')) {
+        $prefix = $parts['host'] === 'onlyoffice' ? '' : '/onlyoffice';
+        if (!str_starts_with($path, $prefix . '/cache/files/')) {
             return null;
         }
 
